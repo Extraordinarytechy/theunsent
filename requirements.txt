@@ -1,0 +1,7 @@
+# THE UNSENT - Python dependencies
+# Runtime (Lambda) dependencies are intentionally minimal.
+# boto3 is provided by the Lambda runtime but pinned here for local dev parity.
+boto3>=1.34.0
+
+# Development / testing only
+pytest>=8.0.0

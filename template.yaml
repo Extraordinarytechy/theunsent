@@ -1,0 +1,212 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  THE UNSENT - an autonomous creative archive. A scheduled Lambda selects a
+  novel perspective from a curated dataset, generates an "unsent letter" via
+  Amazon Bedrock, critiques it, and publishes it to an S3-hosted static site.
+  Its persistent memory (the Humanity Ledger) lives in DynamoDB.
+
+# ---------------------------------------------------------------------------
+Parameters:
+  ProjectName:
+    Type: String
+    Default: the-unsent
+    Description: Prefix for resource names.
+
+  BedrockModelId:
+    Type: String
+    Default: global.amazon.nova-2-lite-v1:0
+    Description: >
+      Bedrock model id used for generation. Must be enabled in this account/region
+      (Bedrock console > Model access). Configurable; never hard-coded in app code.
+
+  ScheduleExpression:
+    Type: String
+    Default: cron(0 6 * * ? *)
+    Description: EventBridge Scheduler expression (default 06:00 UTC daily).
+
+  ScheduleState:
+    Type: String
+    Default: ENABLED
+    AllowedValues: [ENABLED, DISABLED]
+    Description: Whether the daily schedule is active.
+
+  QualityMinScore:
+    Type: String
+    Default: "6.0"
+    Description: Minimum per-dimension self-critique score required to publish.
+
+  MaxRetries:
+    Type: String
+    Default: "2"
+    Description: Max regeneration attempts after a failed self-critique.
+
+# ---------------------------------------------------------------------------
+Globals:
+  Function:
+    Runtime: python3.12
+    MemorySize: 256
+    Timeout: 120
+    Architectures: [arm64]
+
+# ---------------------------------------------------------------------------
+Resources:
+
+  # --- Persistent memory: the Humanity Ledger -----------------------------
+  HumanityLedgerTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "${ProjectName}-humanity-ledger"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+        - AttributeName: generation_date
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+        - AttributeName: generation_date
+          KeyType: RANGE
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+
+  # --- Artifact + website bucket (PRIVATE) --------------------------------
+  # The bucket is fully private. It is served ONLY through CloudFront using an
+  # Origin Access Control (OAC), which gives the public site HTTPS and hides
+  # both the bucket and the account id. It stores only generated, non-sensitive
+  # artifacts; no credentials or user data.
+  ArtifactBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "${ProjectName}-archive-${AWS::AccountId}-${AWS::Region}"
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerPreferred
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: true
+        RestrictPublicBuckets: true
+
+  # Grants ONLY the CloudFront distribution (via OAC) read access to objects.
+  ArtifactBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref ArtifactBucket
+      PolicyDocument:
+        Statement:
+          - Sid: AllowCloudFrontOACReadOnly
+            Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource: !Sub "${ArtifactBucket.Arn}/*"
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub "arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${SiteDistribution}"
+
+  # --- CloudFront: HTTPS delivery of the archive --------------------------
+  SiteOriginAccessControl:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub "${ProjectName}-oac"
+        Description: OAC for the Unsent archive bucket.
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  SiteDistribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: THE UNSENT - public archive (HTTPS via CloudFront).
+        DefaultRootObject: index.html
+        PriceClass: PriceClass_100
+        Origins:
+          - Id: ArtifactS3Origin
+            DomainName: !GetAtt ArtifactBucket.RegionalDomainName
+            OriginAccessControlId: !GetAtt SiteOriginAccessControl.Id
+            S3OriginConfig:
+              OriginAccessIdentity: ""
+        DefaultCacheBehavior:
+          TargetOriginId: ArtifactS3Origin
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD]
+          CachedMethods: [GET, HEAD]
+          Compress: true
+          # Managed "CachingDisabled" policy: always fetch fresh from S3 so the
+          # daily-updated latest.json / archive are never served stale.
+          CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+        ViewerCertificate:
+          CloudFrontDefaultCertificate: true
+
+  # --- The autonomous agent -----------------------------------------------
+  AgentFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: makefile
+    Properties:
+      FunctionName: !Sub "${ProjectName}-agent"
+      CodeUri: .
+      Handler: agent.app.handler
+      Description: Daily autonomous generation of an unsent letter.
+      Environment:
+        Variables:
+          LEDGER_TABLE: !Ref HumanityLedgerTable
+          ARTIFACT_BUCKET: !Ref ArtifactBucket
+          ARTIFACT_PREFIX: data
+          BEDROCK_MODEL_ID: !Ref BedrockModelId
+          QUALITY_MIN_SCORE: !Ref QualityMinScore
+          MAX_RETRIES: !Ref MaxRetries
+      Policies:
+        # Least privilege: only this table, this bucket, and Bedrock invoke.
+        - DynamoDBCrudPolicy:
+            TableName: !Ref HumanityLedgerTable
+        - S3CrudPolicy:
+            BucketName: !Ref ArtifactBucket
+        - Statement:
+            - Sid: BedrockInvokeModel
+              Effect: Allow
+              Action:
+                - bedrock:InvokeModel
+              Resource:
+                - !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/*"
+                - !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/*"
+                # Global cross-region inference profile (global.amazon.nova-2-lite-v1:0)
+                # fans out to foundation-model endpoints in other regions, whose
+                # ARNs have an empty region field. Required for InvokeModel via the
+                # global profile.
+                - !Sub "arn:${AWS::Partition}:bedrock:::foundation-model/*"
+      Events:
+        DailyGeneration:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: !Ref ScheduleExpression
+            ScheduleExpressionTimezone: UTC
+            State: !Ref ScheduleState
+            Description: Wakes the Unsent agent once a day to create a new letter.
+
+# ---------------------------------------------------------------------------
+Outputs:
+  WebsiteURL:
+    Description: Public HTTPS URL of the archive (CloudFront).
+    Value: !Sub "https://${SiteDistribution.DomainName}"
+
+  CloudFrontDistributionId:
+    Description: CloudFront distribution id (use for cache invalidations).
+    Value: !Ref SiteDistribution
+
+  ArtifactBucketName:
+    Description: Private S3 bucket holding the website and generated artifacts.
+    Value: !Ref ArtifactBucket
+
+  LedgerTableName:
+    Description: DynamoDB table backing the Humanity Ledger.
+    Value: !Ref HumanityLedgerTable
+
+  AgentFunctionName:
+    Description: Name of the autonomous agent Lambda (invoke to run on demand).
+    Value: !Ref AgentFunction

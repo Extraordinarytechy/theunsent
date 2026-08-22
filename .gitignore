@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+*.egg-info/
+
+# AWS SAM
+.aws-sam/
+samconfig.toml
+
+# Local demo output (generated artifacts written during local runs)
+web/data/
+.unsent_local/
+
+# OS / editor
+.DS_Store
+*.swp
+.vscode/
+.idea/
+
+# Scratch / scratch output
+_*.txt
+_*.json

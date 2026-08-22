@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Unsent — An autonomous archive of conversations history never had</title>
+  <meta name="description" content="The Unsent is an autonomous creative archive. Each day, an AI agent gives a voice to a perspective history never recorded." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="grain" aria-hidden="true"></div>
+
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <div class="masthead">
+        <a class="wordmark" href="#top">THE&nbsp;UNSENT</a>
+        <p class="tagline">An autonomous archive of conversations history never had.</p>
+      </div>
+      <nav class="site-nav" aria-label="Primary">
+        <a href="#today">Today</a>
+        <a href="#archive">Archive</a>
+        <a href="#ledger">Ledger</a>
+        <a href="#agent">The Agent</a>
+        <a href="#about">About</a>
+      </nav>
+    </div>
+  </header>
+
+  <a id="top"></a>
+
+  <main class="wrap">
+    <!-- TODAY'S UNSENT -->
+    <section id="today" class="today" aria-labelledby="today-label">
+      <div class="section-rule">
+        <span id="today-label">Today&rsquo;s Unsent</span>
+        <span id="today-date" class="muted mono"></span>
+      </div>
+
+      <div id="today-loading" class="loading">Opening the archive&hellip;</div>
+      <div id="today-error" class="notice hidden"></div>
+
+      <article id="artifact" class="artifact hidden">
+        <span class="content-label" id="content-label"></span>
+        <h1 class="artifact-title" id="artifact-title"></h1>
+
+        <div class="signal-row">
+          <span class="novelty-chip" id="novelty-signal"></span>
+          <span class="novelty-meter" title="Novelty score">
+            <span class="novelty-fill" id="novelty-fill"></span>
+          </span>
+          <span class="mono muted" id="novelty-pct"></span>
+        </div>
+
+        <div class="letter-block">
+          <h2 class="block-label">The Unsent Letter</h2>
+          <div class="letter-body" id="letter-body"></div>
+        </div>
+
+        <div class="reply-block">
+          <h2 class="block-label">The Missing Reply</h2>
+          <div class="reply-body" id="reply-body"></div>
+        </div>
+
+        <div class="columns">
+          <div class="real-story">
+            <h2 class="block-label">The Real Story</h2>
+            <p id="real-story"></p>
+            <p class="source-ref mono muted" id="source-ref"></p>
+          </div>
+
+          <aside class="meta-panel">
+            <h2 class="block-label">Perspective</h2>
+            <dl class="meta-grid" id="perspective-grid"></dl>
+
+            <h2 class="block-label">Agent&rsquo;s Note</h2>
+            <p class="agent-note" id="agent-note"></p>
+
+            <h2 class="block-label">Memory</h2>
+            <p class="memory-delta mono" id="memory-delta"></p>
+
+            <h2 class="block-label">Emotional Arc</h2>
+            <p class="arc" id="emotional-arc"></p>
+          </aside>
+        </div>
+      </article>
+    </section>
+
+    <!-- AGENT ACTIVITY (PROOF OF AUTONOMY) -->
+    <section id="agent-activity" class="activity" aria-labelledby="activity-label">
+      <div class="section-rule">
+        <span id="activity-label">Agent Activity</span>
+        <span class="muted mono">proof of autonomy</span>
+      </div>
+      <div class="activity-grid" id="activity-grid">
+        <div class="activity-empty muted">No run recorded yet.</div>
+      </div>
+    </section>
+
+    <!-- ARCHIVE -->
+    <section id="archive" class="archive" aria-labelledby="archive-label">
+      <div class="section-rule">
+        <span id="archive-label">The Archive</span>
+        <span class="muted mono"><span id="archive-count">0</span> letters</span>
+      </div>
+
+      <div class="filters">
+        <input type="search" id="filter-text" class="filter-input"
+               placeholder="Search titles, roles, places&hellip;" aria-label="Search the archive" />
+        <select id="filter-era" class="filter-select" aria-label="Filter by era"></select>
+        <select id="filter-geo" class="filter-select" aria-label="Filter by location"></select>
+        <select id="filter-role" class="filter-select" aria-label="Filter by role"></select>
+        <select id="filter-theme" class="filter-select" aria-label="Filter by theme"></select>
+        <button id="filter-clear" class="filter-clear" type="button">Clear</button>
+      </div>
+
+      <ul class="archive-list" id="archive-list"></ul>
+      <p id="archive-empty" class="muted hidden">No letters match these filters.</p>
+    </section>
+
+    <!-- HUMANITY LEDGER VISUALIZATION -->
+    <section id="ledger" class="ledger" aria-labelledby="ledger-label">
+      <div class="section-rule">
+        <span id="ledger-label">The Humanity Ledger</span>
+        <span class="muted mono">what the archive has explored</span>
+      </div>
+      <p class="ledger-intro muted">
+        The agent keeps a persistent memory of every perspective it has voiced,
+        and deliberately reaches for what it has not yet explored. These figures
+        are counted from real, stored artifacts.
+      </p>
+      <div class="ledger-grid" id="ledger-grid"></div>
+    </section>
+
+    <!-- HOW THE AGENT WORKS -->
+    <section id="agent" class="how" aria-labelledby="how-label">
+      <div class="section-rule"><span id="how-label">How the Agent Works</span></div>
+      <ol class="loop">
+        <li><span class="step-n mono">01</span><b>Discover &amp; Select</b><span>It inspects a curated dataset of real historical, scientific, and cultural events.</span></li>
+        <li><span class="step-n mono">02</span><b>Check Memory</b><span>It reads the Humanity Ledger to see which perspectives it has already voiced.</span></li>
+        <li><span class="step-n mono">03</span><b>Choose a Novel Perspective</b><span>Application logic scores every candidate for novelty and picks the freshest combination.</span></li>
+        <li><span class="step-n mono">04</span><b>Generate</b><span>Amazon Bedrock writes the unsent letter and the missing reply as structured output.</span></li>
+        <li><span class="step-n mono">05</span><b>Self-Critique</b><span>The agent scores its own work for grounding, originality, and reply distinction.</span></li>
+        <li><span class="step-n mono">06</span><b>Publish &amp; Remember</b><span>It persists the artifact, updates its memory, and publishes to this archive.</span></li>
+      </ol>
+    </section>
+
+    <!-- ABOUT -->
+    <section id="about" class="about" aria-labelledby="about-label">
+      <div class="section-rule"><span id="about-label">About The Unsent</span></div>
+      <div class="about-body">
+        <p>
+          <b>The Unsent</b> gives a voice to perspectives history never recorded &mdash;
+          the astronaut writing to a sibling who could never receive the message, the
+          lighthouse keeper writing to a sailor who never returned, the inventor writing
+          to the generation their work would change.
+        </p>
+        <p>
+          Every letter here is a <b>fictional reconstruction</b>, written by an autonomous
+          agent and clearly labelled as such. The <em>Real Story</em> beneath each letter
+          uses only conservative facts from a curated source dataset. Nothing here is a
+          real historical document, and no letter is presented as a genuine quotation.
+        </p>
+        <p class="muted">
+          The archive runs on its own, once a day, without anyone opening this page.
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <!-- ARTIFACT MODAL (archive detail) -->
+  <div id="modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-backdrop" data-close></div>
+    <div class="modal-panel">
+      <button class="modal-close" data-close aria-label="Close">&times;</button>
+      <div id="modal-content"></div>
+    </div>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <span class="wordmark small">THE UNSENT</span>
+      <span class="muted mono">Autonomous creative archive &middot; letters history never received</span>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
